@@ -1,6 +1,14 @@
-import fs, { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import fs, {
+	chmodSync,
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import test from "ava";
 
@@ -114,4 +122,32 @@ test.serial("no file input provided to script", async (t) => {
 		.catch((error) => {
 			t.is(error.message, MESSAGES.no_input_files);
 		});
+});
+
+test.serial("parallel reads keep match order", async (t) => {
+	mkdirSync("./many");
+	const names = Array.from({ length: 60 }, (_, i) => `f${String(i).padStart(2, "0")}.css`);
+	// Largest first, so later files would finish reading first if order followed timing
+	for (const [i, name] of names.entries())
+		writeFileSync(`./many/${name}`, `.r${i} { margin: 0; }\n`.repeat((60 - i) * 200));
+
+	const result = await globConcat(["./many/*.css"], undefined);
+	const headers = [...result.content.matchAll(/\/\* Source: many\/(.+?) \*\//g)].map((m) => m[1]);
+	t.deepEqual(headers, result.inputFiles.map((f) => basename(f)));
+	t.is(headers.length, names.length);
+});
+
+test.serial("unreadable file fails only when allowEmpty is false", async (t) => {
+	writeFileSync("./fixtures/locked.css", ".locked {}");
+	chmodSync("./fixtures/locked.css", 0o000);
+	t.teardown(() => chmodSync("./fixtures/locked.css", 0o644));
+
+	const lenient = await globConcat(["./fixtures/*.css"], undefined);
+	t.false(lenient.inputFiles.some((f) => f.endsWith("locked.css")));
+	t.is(lenient.inputFiles.length, 2);
+
+	const error = await t.throwsAsync(
+		globConcat(["./fixtures/*.css"], undefined, { allowEmpty: false }),
+	);
+	t.is(error.code, "EACCES");
 });
