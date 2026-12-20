@@ -10,19 +10,20 @@ OF ANY KIND, either express or implied. See the License for the specific languag
 governing permissions and limitations under the License.
 */
 
-import { promises as fsp } from "fs";
-import { basename, relative, extname } from "path";
+import { promises as fsp } from "node:fs";
+import { basename, extname, relative, resolve } from "node:path";
+import { styleText } from "node:util";
 
-import chalk from "chalk";
-import fg from "fast-glob";
 import Concat from "concat-with-sourcemaps";
 
 const MESSAGES = {
 	no_input_files: "No files provided to concatenate.",
 	base64_conversion_failed: "Failed to convert sourcemap to base64.",
 	no_found_files: (files, cwd) =>
-		`No files found matching the provided glob pattern(s): ${chalk.yellow(
+		`No files found matching the provided glob pattern(s): ${styleText(
+			"yellow",
 			files.map((f) => relative(cwd, f)).join(", "),
+			{ stream: process.stderr },
 		)}; use --allowEmpty to suppress this error.`,
 	empty_file: (f, cwd) => `File ${relative(cwd, f)} is empty.`,
 };
@@ -32,7 +33,7 @@ const MESSAGES = {
  * content is broken down into user-defined buckets
  * @param {string|string[]} files - the filepaths to read-in and combine
  * @param {string|undefined} [outputFile] - the path to write the combined content to (optional)
- * @param {{ map: boolean; allowEmpty: boolean; cwd: string; } & import('fast-glob').Options}
+ * @param {{ map?: boolean; allowEmpty?: boolean; cwd?: string; ignore?: string|string[]; absolute?: boolean; unique?: boolean; }}
  * @returns {Promise<{ inputFiles: string[]; content: string; map: string; }>}
  */
 export default async function (
@@ -42,8 +43,9 @@ export default async function (
 		map = true,
 		allowEmpty = true,
 		cwd = process.cwd(),
-		/** @link https://github.com/mrmlnc/fast-glob#options-3 */
-		...fgOpts
+		ignore = [],
+		absolute = false,
+		unique = true,
 	} = {},
 ) {
 	/** @todo throw a warning here that no files were provided */
@@ -109,29 +111,24 @@ export default async function (
 		map: "",
 	};
 
-	const inputFiles = await fg(files, {
-		unique: true, // ideally we don't want duplicates but allow this to be overridden if needed
-		...(fgOpts ?? {}),
-		// Whether the below settings exist in fgOpts or not,
-		// we want to force the following settings:
-		onlyDirectories: false,
-		onlyFiles: true,
-		stats: false,
-		objectMode: false,
-		suppressErrors: allowEmpty,
+	const inputFiles = await findFiles(files, {
+		ignore,
+		absolute,
+		unique,
+	}).catch((e) => {
+		if (!allowEmpty) throw e;
+		return [];
 	});
 
 	if (!inputFiles.length) {
 		if (!allowEmpty) {
-			return Promise.reject(new Error(MESSAGES.no_found_files(files)));
+			return Promise.reject(new Error(MESSAGES.no_found_files(files, cwd)));
 		}
 		else {
 			return Promise.resolve(results);
 		}
 	}
 
-	// Running files through fg ensures any globs are expanded
-	// and the files are absolute paths
 	for (const file of inputFiles) {
 		// Read the file contents and add it to the concat object in the order it was provided
 		/** @todo support parallel processing when order is flagged unimportant? */
@@ -180,10 +177,41 @@ export default async function (
 	}
 
 	/**
-	 * Return the fast-glob resolved file list so we know
+	 * Return the resolved file list so we know
 	 * what files were used to generate the content
 	 */
 	return Promise.resolve(results);
+}
+
+/**
+ * Expands the patterns with fs.glob, keeping only files; like fast-glob,
+ * patterns starting with "!" exclude their matches from every pattern
+ * @param {string[]} patterns
+ * @param {{ ignore: string|string[]; absolute: boolean; unique: boolean; }} options
+ * @returns {Promise<string[]>}
+ */
+async function findFiles(patterns, { ignore, absolute, unique }) {
+	const negated = patterns
+		.filter((p) => p.startsWith("!"))
+		.map((p) => p.slice(1));
+	const matches = await Array.fromAsync(
+		fsp.glob(
+			patterns.filter((p) => !p.startsWith("!")),
+			{ exclude: [ignore, negated].flat() },
+		),
+	);
+	const paths = unique ? [...new Set(matches)] : matches;
+	const isFile = await Promise.all(
+		paths.map((p) =>
+			fsp.stat(p).then(
+				(stats) => stats.isFile(),
+				() => false,
+			),
+		),
+	);
+	return paths
+		.filter((_, i) => isFile[i])
+		.map((p) => (absolute ? resolve(p) : p));
 }
 
 export { MESSAGES };
