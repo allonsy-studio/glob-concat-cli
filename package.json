@@ -1,7 +1,7 @@
 {
   "name": "glob-concat-cli",
   "version": "2.0.0",
-  "description": "A concatenation tool leveraging fast-glob for CLIs",
+  "description": "A concatenation tool for CLIs that matches files with glob patterns",
   "license": "Apache-2.0",
   "author": "Cassondra Roberts <castastrophe@users.noreply.github.com> (https://allons-y.studio)",
   "repository": {
@@ -28,10 +28,7 @@
     "version": "opx release version && yarn install --mode update-lockfile"
   },
   "dependencies": {
-    "chalk": "^5.6.2",
-    "concat-with-sourcemaps": "^1.1.0",
-    "fast-glob": "^3.3.3",
-    "yargs": "^18.0.0"
+    "concat-with-sourcemaps": "^1.1.0"
   },
   "devDependencies": {
     "@allons-y/opx-cli": "^0.2.0",
