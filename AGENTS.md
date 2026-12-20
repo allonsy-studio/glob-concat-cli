@@ -1,19 +1,21 @@
 # glob-concat-cli
 
-A command-line tool that concatenates files matched by [fast-glob] patterns, writing to
+A command-line tool that concatenates files matched by [`fs.glob`] patterns, writing to
 a file or to stdout, and emitting a sourcemap by default. Empty files are skipped
 unless asked for: that behavior exists so build pipelines don't choke on them.
 
-ESM only, Node >= 22.21, Yarn 4.
+ESM only, Node >= 24, Yarn 4. The only runtime dependency is `concat-with-sourcemaps`:
+argument parsing, colors & globbing use Node built-ins (`util.parseArgs`,
+`util.styleText`, `fs.promises.glob`).
 
-[fast-glob]: https://github.com/mrmlnc/fast-glob#pattern-syntax
+[`fs.glob`]: https://nodejs.org/api/fs.html#fspromisesglobpattern-options
 
 ## Layout
 
 | Path        | Purpose                                                                   |
 | ----------- | ------------------------------------------------------------------------- |
 | `index.js`  | The whole library. Default export does the work; also exports `MESSAGES`. |
-| `cli.js`    | yargs wrapper, the `glob-concat` bin. Argument parsing only.              |
+| `cli.js`    | `util.parseArgs` wrapper, the `glob-concat` bin. Argument parsing only.   |
 | `bin/`      | The published bin: enables the compile cache, then loads `dist/cli.js`.   |
 | `build.js`  | esbuild script bundling `cli.js` into `dist/cli.js` (run on `prepack`).   |
 | `test.js`   | The whole AVA suite.                                                      |
