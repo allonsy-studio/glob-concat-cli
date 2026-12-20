@@ -1,4 +1,5 @@
 import fs, { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -114,4 +115,29 @@ test.serial("no file input provided to script", async (t) => {
 		.catch((error) => {
 			t.is(error.message, MESSAGES.no_input_files);
 		});
+});
+
+/** Run the bin in the working directory. */
+function cli(...args) {
+	return spawnSync(process.execPath, [join(ROOT, "cli.js"), ...args], {
+		encoding: "utf-8",
+	});
+}
+
+test.serial("cli stdout output is unchanged without a sourcemap", (t) => {
+	const result = cli("fixtures/*.css");
+	t.is(result.status, 0, result.stderr);
+	t.is(result.stdout, readFile("./expected/concat-stdout.css"));
+});
+
+test.serial("cli still writes the sourcemap next to an output file", (t) => {
+	const result = cli("fixtures/*.md", "-o", "expected/concat.md");
+	t.is(result.status, 0, result.stderr);
+	const map = JSON.parse(readFileSync("expected/concat.md.map", "utf-8"));
+	t.deepEqual(map.sources, ["fixtures/file-1.md", "fixtures/file-2.md"]);
+	t.truthy(map.mappings);
+
+	const disabled = cli("fixtures/*.md", "-o", "expected/plain.md", "--no-sourcemap");
+	t.is(disabled.status, 0, disabled.stderr);
+	t.false(fs.existsSync("expected/plain.md.map"));
 });

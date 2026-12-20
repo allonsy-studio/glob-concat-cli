@@ -77,9 +77,11 @@ yargs
 		},
 		async ({ files, output, sourcemap, ...options }) =>
 			globConcat(files, output, {
-				map: sourcemap,
 				cwd: process.cwd(),
 				...options,
+				// After the spread, so yargs' "map" alias can't turn it back on; without an
+				// output file the map is never printed, so skip building it
+				map: sourcemap && Boolean(output),
 			})
 				.then((result) => {
 					if (result.content && !output) {
