@@ -109,6 +109,15 @@ test.serial("empty file with error", async (t) => {
 		});
 });
 
+test.serial("no matches with allowEmpty false reports the pattern", async (t) => {
+	const files = ["./fixtures/*.nope"];
+	const error = await t.throwsAsync(
+		globConcat(files, undefined, { allowEmpty: false }),
+	);
+	t.is(error.message, MESSAGES.no_found_files(files, process.cwd()));
+	t.regex(error.message, /fixtures\/\*\.nope/);
+});
+
 test.serial("no file input provided to script", async (t) => {
 	return globConcat([], undefined, { allowEmpty: false, fs })
 		.then(() => t.fail("no input files should throw an error"))
@@ -117,12 +126,80 @@ test.serial("no file input provided to script", async (t) => {
 		});
 });
 
+test.serial("ignore & negative patterns exclude matches", async (t) => {
+	const ignored = await globConcat(["./fixtures/*.css"], undefined, {
+		ignore: "fixtures/file-1.css",
+	});
+	t.deepEqual(ignored.inputFiles, ["fixtures/file-2.css"]);
+
+	const negated = await globConcat(
+		["./fixtures/*.css", "!fixtures/file-2.css"],
+		undefined,
+	);
+	t.deepEqual(negated.inputFiles, ["fixtures/file-1.css"]);
+});
+
+test.serial("directories are never matched", async (t) => {
+	const result = await globConcat(["./*", "./fixtures/file-1.css"], undefined);
+	t.deepEqual(result.inputFiles, ["fixtures/file-1.css"]);
+});
+
+test.serial("absolute returns resolved paths", async (t) => {
+	const result = await globConcat(["./fixtures/file-1.css"], undefined, {
+		absolute: true,
+	});
+	t.deepEqual(result.inputFiles, [join(process.cwd(), "fixtures/file-1.css")]);
+});
+
 /** Run the bin in the working directory. */
 function cli(...args) {
 	return spawnSync(process.execPath, [join(ROOT, "cli.js"), ...args], {
 		encoding: "utf-8",
 	});
 }
+
+test.serial("cli prints help & version", (t) => {
+	const help = cli("--help");
+	t.is(help.status, 0);
+	t.regex(help.stdout, /--allowEmpty, --ae/);
+	t.regex(help.stdout, /--sourcemap, --map/);
+
+	const version = cli("--version");
+	t.is(version.status, 0);
+	t.is(version.stdout.trim(), JSON.parse(readFile("package.json")).version);
+});
+
+test.serial("cli requires at least one file", (t) => {
+	const result = cli();
+	t.is(result.status, 1);
+	t.regex(result.stderr, /Not enough non-option arguments/);
+});
+
+test.serial("cli accepts yargs-style boolean values & aliases", (t) => {
+	for (const flag of [
+		["--map", "false"],
+		["--sourcemap=false"],
+		["--no-sourcemap"],
+		["--no-map"],
+	]) {
+		const result = cli("fixtures/*.css", "-o", "expected/out.css", ...flag);
+		t.is(result.status, 0, flag.join(" "));
+		t.false(fs.existsSync("expected/out.css.map"), flag.join(" "));
+		rmSync("expected/out.css");
+	}
+
+	const mapped = cli("fixtures/*.css", "-o", "expected/out.css");
+	t.is(mapped.status, 0);
+	t.true(fs.existsSync("expected/out.css.map"));
+});
+
+test.serial("cli writes to stdout & warns on retired options", (t) => {
+	const result = cli("fixtures/*.css", "--dot", "--deep", "3");
+	t.is(result.status, 0);
+	t.is(result.stdout, readFile("./expected/concat-stdout.css"));
+	t.regex(result.stderr, /unsupported option --dot/);
+	t.regex(result.stderr, /unsupported option --deep/);
+});
 
 test.serial("cli stdout output is unchanged without a sourcemap", (t) => {
 	const result = cli("fixtures/*.css");

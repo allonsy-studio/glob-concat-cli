@@ -11,12 +11,12 @@
 
 # glob-concat-cli
 
-> A command-line interface for concatenating files leveraging [fast-glob](https://github.com/mrmlnc/fast-glob#fast-glob).
+> A command-line interface for concatenating files matched by glob patterns, with no runtime dependencies beyond a sourcemap builder.
 
 ## Key features
 
 - Quick and easy concatenation of files on the command line
-- Supports robust glob patterns via [fast-glob](https://github.com/mrmlnc/fast-glob#pattern-syntax)
+- Supports glob patterns via Node's built-in [`fs.glob`](https://nodejs.org/api/fs.html#fspromisesglobpattern-options)
 - Automatically ignores empty files by default (great for use with automated build tools)
 - Can output to stdout or a new or existing file
 - Provides a sourcemap for the concatenated files by default
@@ -41,7 +41,7 @@ Type: `string[]`<br>
 Alias: `f`<br>
 Required: `true`
 
-The files to concatenate. Supports glob patterns via fast-glob. This is the only required option.
+The files to concatenate. Supports glob patterns via Node's [`fs.glob`](https://nodejs.org/api/fs.html#fspromisesglobpattern-options); patterns starting with `!` exclude their matches from every other pattern. Matches are files only: directories are skipped. This is the only required option.
 
 ### `output`
 
@@ -67,15 +67,37 @@ Default: `true`
 
 Whether to output a sourcemap for the concatenated files. If set to `false`, no sourcemap will be written to disk.
 
-### Other supported options
+### `ignore`
 
-When leveraging this package, you can also pass in any of the options supported by [fast-glob](https://github.com/mrmlnc/fast-glob#options-3).
+Type: `string | string[]`<br>
+Default: `[]`
 
-Due to how this utility is built, the following options are not supported:
+Glob pattern(s) to exclude from the matches.
 
-- `onlyDirectories` (this is always set to `false` because this utility is meant to concatenate files only)
-- `stats`
-- `objectMode`
+### `absolute`
+
+Type: `boolean`<br>
+Default: `false`
+
+Return the matched files as absolute paths.
+
+### `unique`
+
+Type: `boolean`<br>
+Default: `true`
+
+Skip a file when more than one pattern matches it.
+
+### `cwd`
+
+Type: `string`<br>
+Default: `process.cwd()`
+
+The directory the `/* Source: … */` headers are relative to.
+
+### Retired fast-glob options
+
+Versions before 3.0 passed any [fast-glob option](https://github.com/mrmlnc/fast-glob#options-3) through. Matching now uses Node's built-in `fs.glob`, so only the options above are supported. The CLI warns about & ignores the others (`--dot`, `--deep`, `--caseSensitiveMatch`, `--extglob`, …), & the API ignores them. `fs.glob` doesn't match dotfiles with `*`; name them explicitly, for example `.*.css`.
 
 ## Contributing
 

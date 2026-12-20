@@ -12,91 +12,150 @@ OF ANY KIND, either express or implied. See the License for the specific languag
 governing permissions and limitations under the License.
 */
 
-import * as Yargs from "yargs";
-import { hideBin } from "yargs/helpers";
+import { readFileSync } from "node:fs";
+import { normalize } from "node:path";
+import { parseArgs } from "node:util";
 
 import globConcat from "./index.js";
 
-import { default as settings } from "fast-glob/out/settings.js";
+const HELP = `glob-concat [options] <files..>
 
-const Settings = settings.default;
-const yargs = Yargs.default(hideBin(process.argv));
+Concatenate files matching a glob pattern
 
-const ignoredFastGlobOpts = [
-	"onlyDirectories",
-	"stats",
-	"objectMode",
-	"_options",
-];
+Positionals:
+  files, f  Files or globs to be matched and concatenated  [string]
 
-yargs
-	.scriptName("glob-concat")
-	.command(
-		"$0 [options] <files..>",
-		"Concatenate files matching a glob pattern",
-		(yargs) => {
-			yargs.positional("files", {
-				describe: "Files or globs to be matched and concatenated",
-				array: true,
-				required: true,
-				alias: "f",
-				normalize: true,
-				type: "string",
-			});
-			yargs.options({
-				output: {
-					alias: "o",
-					describe: "Name of the output file",
-					type: "string",
-					normalize: true,
-					required: false,
-				},
-				allowEmpty: {
-					alias: "ae",
-					describe: "If true, no files or matches will not throw an error",
-					type: "boolean",
-					default: true,
-				},
-				sourcemap: {
-					alias: "map",
-					describe: "If true, a sourcemap will be generated",
-					type: "boolean",
-					default: true,
-				},
-				...Object.getOwnPropertyNames(new Settings())
-					.filter((prop) => !ignoredFastGlobOpts.includes(prop))
-					.reduce((acc, prop) => {
-						acc[prop] = {
-							describe: `[fast-glob] ${prop}`,
-							required: false,
-							type: typeof new Settings()[prop],
-						};
-						return acc;
-					}, {}),
-			});
+Options:
+      --version           Show version number  [boolean]
+      --help              Show help  [boolean]
+  -o, --output            Name of the output file  [string]
+      --allowEmpty, --ae  If true, no files or matches will not throw an error  [boolean] [default: true]
+      --sourcemap, --map  If true, a sourcemap will be generated  [boolean] [default: true]
+      --absolute          Return matched files as absolute paths  [boolean]
+      --cwd               Directory the source headers are relative to  [string]
+      --ignore            Glob pattern(s) to exclude from the matches  [string]
+      --unique            Skip files matched more than once  [boolean] [default: true]
+
+Examples:
+  glob-concat *.css -o index.css  This will concatenate the found *.css files to index.css
+`;
+
+const options = {
+	files: { type: "string", short: "f", multiple: true },
+	output: { type: "string", short: "o" },
+	allowEmpty: { type: "boolean", default: true },
+	sourcemap: { type: "boolean", default: true },
+	absolute: { type: "boolean", default: false },
+	cwd: { type: "string" },
+	ignore: { type: "string", multiple: true },
+	unique: { type: "boolean", default: true },
+	help: { type: "boolean" },
+	version: { type: "boolean" },
+};
+
+const aliases = { "ae": "allowEmpty", "allow-empty": "allowEmpty", "map": "sourcemap" };
+
+// fast-glob options from earlier releases that take a value; registered so the
+// value isn't mistaken for a file pattern
+const retiredWithValue = new Set(["concurrency", "deep", "fs"]);
+
+/**
+ * yargs accepted "--flag false" & "--flag=false" for booleans, which parseArgs
+ * rejects; rewrite them to "--flag" & "--no-flag", resolving aliases on the way
+ */
+function normalizeArgs(argv) {
+	const out = [];
+	for (let i = 0; i < argv.length; i++) {
+		const arg = argv[i];
+		if (arg === "--") {
+			out.push(...argv.slice(i));
+			break;
+		}
+		const match = /^--(no-)?([^=]+)(?:=(.*))?$/.exec(arg);
+		if (!match) {
+			out.push(arg);
+			continue;
+		}
+		const [, negated, raw, inline] = match;
+		const name = aliases[raw] ?? raw;
+		if (options[name]?.type !== "boolean") {
+			out.push(`--${negated ?? ""}${name}${inline === undefined ? "" : `=${inline}`}`);
+			continue;
+		}
+		let value = inline;
+		if (value === undefined && /^(true|false)$/.test(argv[i + 1] ?? ""))
+			value = argv[++i];
+		const enabled = (value ?? "true") !== "false";
+		out.push(enabled === !negated ? `--${name}` : `--no-${name}`);
+	}
+	return out;
+}
+
+const fail = (message) => {
+	process.stderr.write(`${HELP}\n${message}\n\nSpecify --help for available options\n`);
+	process.exit(1);
+};
+
+let parsed;
+try {
+	parsed = parseArgs({
+		args: normalizeArgs(process.argv.slice(2)),
+		options: {
+			...options,
+			...Object.fromEntries(
+				[...retiredWithValue].map((name) => [name, { type: "string" }]),
+			),
 		},
-		async ({ files, output, sourcemap, ...options }) =>
-			globConcat(files, output, {
-				cwd: process.cwd(),
-				...options,
-				// After the spread, so yargs' "map" alias can't turn it back on; without an
-				// output file the map is never printed, so skip building it
-				map: sourcemap && Boolean(output),
-			})
-				.then((result) => {
-					if (result.content && !output) {
-						process.stdout.write(result.content, "utf8");
-					}
-				})
-				.catch((error) => {
-					console.error(error.message);
-					process.exit(1);
-				}),
-	)
-	.example(
-		"glob-concat *.css -o index.css",
-		"This will concatenate the found *.css files to index.css",
-	)
-	.showHelpOnFail(true, "Specify --help for available options")
-	.help(true)
-	.wrap(yargs.terminalWidth()).argv;
+		allowPositionals: true,
+		allowNegative: true,
+		strict: false,
+	});
+}
+catch (error) {
+	fail(error.message);
+}
+
+const { values, positionals } = parsed;
+
+if (values.help) {
+	process.stdout.write(HELP);
+	process.exit(0);
+}
+
+if (values.version) {
+	const { version } = JSON.parse(
+		readFileSync(new URL("./package.json", import.meta.url), "utf-8"),
+	);
+	process.stdout.write(`${version}\n`);
+	process.exit(0);
+}
+
+for (const name of Object.keys(values)) {
+	if (!(name in options))
+		console.warn(`Ignoring unsupported option --${name}.`);
+}
+
+const files = [...(values.files ?? []), ...positionals].map((f) => normalize(f));
+if (!files.length)
+	fail("Not enough non-option arguments: got 0, need at least 1");
+
+const output = values.output === undefined ? undefined : normalize(values.output);
+
+globConcat(files, output, {
+	// Without an output file the map is never printed, so skip building it
+	map: values.sourcemap && Boolean(output),
+	allowEmpty: values.allowEmpty,
+	cwd: values.cwd ?? process.cwd(),
+	absolute: values.absolute,
+	ignore: values.ignore ?? [],
+	unique: values.unique,
+})
+	.then((result) => {
+		if (result.content && !output) {
+			process.stdout.write(result.content, "utf8");
+		}
+	})
+	.catch((error) => {
+		console.error(error.message);
+		process.exit(1);
+	});
