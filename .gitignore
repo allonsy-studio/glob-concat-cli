@@ -60,3 +60,6 @@ node_modules/
 
 # Local file management
 .DS_Store
+
+# Bundled CLI, built on pack
+dist/

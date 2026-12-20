@@ -14,6 +14,8 @@ ESM only, Node >= 22.21, Yarn 4.
 | ----------- | ------------------------------------------------------------------------- |
 | `index.js`  | The whole library. Default export does the work; also exports `MESSAGES`. |
 | `cli.js`    | yargs wrapper, the `glob-concat` bin. Argument parsing only.              |
+| `bin/`      | The published bin: enables the compile cache, then loads `dist/cli.js`.   |
+| `build.js`  | esbuild script bundling `cli.js` into `dist/cli.js` (run on `prepack`).   |
 | `test.js`   | The whole AVA suite.                                                      |
 | `fixtures/` | Input files (CSS & markdown, including an intentionally empty one).       |
 | `expected/` | Expected output, compared as exact strings.                               |
@@ -25,6 +27,7 @@ belongs on the `index.js` side, because that's what the suite drives.
 ## Commands
 
 ```sh
+yarn build       # bundle the bin into dist/
 yarn test        # ava
 yarn coverage    # c8 over the suite
 yarn lint        # opx lint: ESLint over JS, JSON, and Markdown

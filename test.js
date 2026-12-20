@@ -1,4 +1,5 @@
 import fs, { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -114,4 +115,24 @@ test.serial("no file input provided to script", async (t) => {
 		.catch((error) => {
 			t.is(error.message, MESSAGES.no_input_files);
 		});
+});
+
+test.serial("bundled bin matches the source cli", (t) => {
+	const build = spawnSync(process.execPath, ["build.js"], {
+		cwd: ROOT,
+		encoding: "utf-8",
+	});
+	t.is(build.status, 0, build.stderr);
+
+	const run = (entry, ...args) =>
+		spawnSync(process.execPath, [join(ROOT, entry), ...args], {
+			encoding: "utf-8",
+		});
+	for (const args of [["--help"], ["--version"], ["fixtures/*.css"]]) {
+		const bundled = run("bin/glob-concat.js", ...args);
+		const source = run("cli.js", ...args);
+		t.is(bundled.status, 0, args.join(" "));
+		t.is(bundled.stdout, source.stdout, args.join(" "));
+	}
+	t.is(run("bin/glob-concat.js", "--version").stdout.trim(), JSON.parse(readFile("package.json")).version);
 });

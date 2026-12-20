@@ -14,13 +14,15 @@
   "type": "module",
   "module": "index.js",
   "bin": {
-    "glob-concat": "./cli.js"
+    "glob-concat": "./bin/glob-concat.js"
   },
   "scripts": {
+    "build": "node build.js",
     "changeset": "opx release add",
     "coverage": "c8 yarn test",
     "format": "opx lint --fix",
     "lint": "opx lint",
+    "prepack": "yarn build",
     "prepare": "husky",
     "prepublishOnly": "yarn test",
     "release": "opx release publish",
@@ -43,6 +45,7 @@
     "@commitlint/config-conventional": "^20.5.0",
     "ava": "^7.0.0",
     "c8": "^12.0.0",
+    "esbuild": "^0.28.2",
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
     "prettier": "^3.8.3",

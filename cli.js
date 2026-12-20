@@ -16,6 +16,7 @@ import * as Yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 
 import globConcat from "./index.js";
+import pkg from "./package.json" with { type: "json" };
 
 import { default as settings } from "fast-glob/out/settings.js";
 
@@ -96,5 +97,7 @@ yargs
 		"This will concatenate the found *.css files to index.css",
 	)
 	.showHelpOnFail(true, "Specify --help for available options")
+	// yargs can't find package.json from inside the bundle
+	.version(pkg.version)
 	.help(true)
 	.wrap(yargs.terminalWidth()).argv;
