@@ -11,7 +11,7 @@ governing permissions and limitations under the License.
 */
 
 import { promises as fsp } from "fs";
-import { relative, extname } from "path";
+import { basename, relative, extname } from "path";
 
 import chalk from "chalk";
 import fg from "fast-glob";
@@ -67,6 +67,13 @@ export default async function (
 
 	const outputExt = outputFile ? extname(outputFile) : checkInputFiles(files);
 	const isEmpty = (content) => !content || content.trim() === "";
+	/** Sourcemap comments are only defined for js, jsx, ts, and css */
+	const mapComment = (url) => {
+		if ([".ts", ".js", ".jsx"].includes(outputExt))
+			return `//# sourceMappingURL=${url}`;
+		if ([".css"].includes(outputExt)) return `/*# sourceMappingURL=${url} */`;
+		return "";
+	};
 	const inlineMap = (sourcemap) => {
 		if (!sourcemap || typeof sourcemap !== "string" || sourcemap.trim() === "")
 			return;
@@ -81,12 +88,7 @@ export default async function (
 		// Warn if the base64 conversion failed, but don't throw an error because we don't want to break a build over this
 		if (!base64) console.warn(MESSAGES.base64_conversion_failed);
 
-		if ([".ts", ".js", ".jsx"].includes(outputExt))
-			return `//# sourceMappingURL=data:application/json;base64,${base64}`;
-		if ([".css"].includes(outputExt))
-			return `/*# sourceMappingURL=data:application/json;base64,${base64} */`;
-		/** Inline sourcemaps are not supported for formats other than js, jsx, ts, and css */ else
-			return "";
+		return mapComment(`data:application/json;base64,${base64}`);
 	};
 
 	/** @todo is there a way to interpolate this syntax from the extname? */
@@ -164,8 +166,11 @@ export default async function (
 		/** If no output file name is provided, we'll add the sourcemap to the stdout */
 		if (!isEmpty(sourcemap)) {
 			if (!outputFile && inline) content += `${inline}\n`;
-			else if (outputFile)
+			else if (outputFile) {
 				await fsp.writeFile(`${outputFile}.map`, sourcemap, "utf-8");
+				const comment = mapComment(`${basename(outputFile)}.map`);
+				if (comment) content += `${comment}\n`;
+			}
 		}
 
 		// Inject trailing newline as well
