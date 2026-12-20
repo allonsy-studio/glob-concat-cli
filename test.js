@@ -1,6 +1,13 @@
-import fs, { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import fs, {
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import test from "ava";
 
@@ -114,4 +121,51 @@ test.serial("no file input provided to script", async (t) => {
 		.catch((error) => {
 			t.is(error.message, MESSAGES.no_input_files);
 		});
+});
+
+test.serial("matches follow pattern order, sorted within each pattern", async (t) => {
+	const result = await globConcat(
+		["./fixtures/file-2.*", "./fixtures/file-1.*"],
+		undefined,
+		{ fs },
+	);
+	t.deepEqual(
+		result.inputFiles.map((f) => basename(f)),
+		["file-2.css", "file-2.md", "file-1.css", "file-1.md"],
+	);
+});
+
+test.serial("matches within a pattern are sorted", async (t) => {
+	mkdirSync("./sorted");
+	for (const name of ["zeta", "alpha", "mu", "beta"])
+		writeFileSync(`./sorted/${name}.css`, `.${name} {}`);
+	const result = await globConcat(["./sorted/*.css"], undefined, { fs });
+	t.deepEqual(
+		result.inputFiles.map((f) => basename(f)),
+		["alpha.css", "beta.css", "mu.css", "zeta.css"],
+	);
+});
+
+test.serial("negative patterns apply to every pattern", async (t) => {
+	const result = await globConcat(
+		["./fixtures/*.css", "./fixtures/*.md", "!./fixtures/file-1.*"],
+		undefined,
+		{ fs },
+	);
+	t.deepEqual(
+		result.inputFiles.map((f) => basename(f)),
+		["file-2.css", "file-2.md"],
+	);
+});
+
+test.serial("a file matched twice keeps its first position", async (t) => {
+	const result = await globConcat(
+		["./fixtures/file-2.css", "./fixtures/*.css"],
+		undefined,
+		{ fs },
+	);
+	t.deepEqual(
+		result.inputFiles.map((f) => basename(f)),
+		["file-2.css", "file-1.css"],
+	);
 });

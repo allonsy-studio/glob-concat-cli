@@ -107,8 +107,7 @@ export default async function (
 		map: "",
 	};
 
-	const inputFiles = await fg(files, {
-		unique: true, // ideally we don't want duplicates but allow this to be overridden if needed
+	const globOpts = {
 		...(fgOpts ?? {}),
 		// Whether the below settings exist in fgOpts or not,
 		// we want to force the following settings:
@@ -117,7 +116,21 @@ export default async function (
 		stats: false,
 		objectMode: false,
 		suppressErrors: allowEmpty,
-	});
+	};
+
+	// fast-glob merges patterns & returns matches in directory-read order, which varies
+	// by platform & filesystem; glob each pattern on its own & sort for a stable order
+	const negated = files.filter((f) => f.startsWith("!")).map((f) => f.slice(1));
+	const ignore = [globOpts.ignore ?? [], negated].flat();
+	const matches = await Promise.all(
+		files
+			.filter((f) => !f.startsWith("!"))
+			.map((pattern) =>
+				fg(pattern, { ...globOpts, ignore }).then((found) => found.sort()),
+			),
+	);
+	const unique = fgOpts.unique ?? true;
+	const inputFiles = unique ? [...new Set(matches.flat())] : matches.flat();
 
 	if (!inputFiles.length) {
 		if (!allowEmpty) {
