@@ -115,3 +115,12 @@ test.serial("no file input provided to script", async (t) => {
 			t.is(error.message, MESSAGES.no_input_files);
 		});
 });
+
+test.serial("no matches with allowEmpty false reports the pattern", async (t) => {
+	const files = ["./fixtures/*.nope"];
+	const error = await t.throwsAsync(
+		globConcat(files, undefined, { allowEmpty: false }),
+	);
+	t.is(error.message, MESSAGES.no_found_files(files, process.cwd()));
+	t.regex(error.message, /fixtures\/\*\.nope/);
+});
