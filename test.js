@@ -109,6 +109,15 @@ test.serial("empty file with error", async (t) => {
 		});
 });
 
+test.serial("no matches with allowEmpty false reports the pattern", async (t) => {
+	const files = ["./fixtures/*.nope"];
+	const error = await t.throwsAsync(
+		globConcat(files, undefined, { allowEmpty: false }),
+	);
+	t.is(error.message, MESSAGES.no_found_files(files, process.cwd()));
+	t.regex(error.message, /fixtures\/\*\.nope/);
+});
+
 test.serial("no file input provided to script", async (t) => {
 	return globConcat([], undefined, { allowEmpty: false, fs })
 		.then(() => t.fail("no input files should throw an error"))

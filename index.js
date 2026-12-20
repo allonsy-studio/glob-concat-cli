@@ -120,7 +120,7 @@ export default async function (
 
 	if (!inputFiles.length) {
 		if (!allowEmpty) {
-			return Promise.reject(new Error(MESSAGES.no_found_files(files)));
+			return Promise.reject(new Error(MESSAGES.no_found_files(files, cwd)));
 		}
 		else {
 			return Promise.resolve(results);
