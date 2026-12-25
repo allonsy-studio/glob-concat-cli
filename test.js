@@ -252,7 +252,7 @@ test.serial("unreadable file fails only when allowEmpty is false", async (t) => 
 	);
 	t.is(error.code, "EACCES");
 });
-  
+
 test.serial("matches follow pattern order, sorted within each pattern", async (t) => {
 	const result = await globConcat(
 		["./fixtures/file-2.*", "./fixtures/file-1.*"],
