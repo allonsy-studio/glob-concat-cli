@@ -1,6 +1,6 @@
 {
   "name": "glob-concat-cli",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "A concatenation tool for CLIs that matches files with glob patterns",
   "license": "Apache-2.0",
   "author": "Cassondra Roberts <castastrophe@users.noreply.github.com> (https://allons-y.studio)",

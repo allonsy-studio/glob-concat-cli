@@ -1,5 +1,23 @@
 # Change log
 
+## 3.0.0
+
+### Major Changes
+
+- Replace `yargs`, `chalk` & `fast-glob` with Node built-ins (`util.parseArgs`, `util.styleText` & `fs.promises.glob`), roughly halving start-up time: `--help` drops from ~78 ms to ~35 ms. `concat-with-sourcemaps` is now the only runtime dependency. (📝 [#192](https://github.com/allonsy-studio/glob-concat-cli/pull/192))
+
+  The core CLI flags & output are unchanged: `files`/`-f`, `-o`/`--output`, `--allowEmpty`/`--ae`, `--sourcemap`/`--map` (including `--no-sourcemap` & `--map false`), `--help` & `--version`.
+
+  **Breaking:** fast-glob options are no longer passed through. Only `ignore`, `absolute`, `unique` & `cwd` are supported, in the API & as CLI flags. The CLI warns about & ignores the others (`--dot`, `--deep`, `--caseSensitiveMatch`, `--extglob`, …). `fs.glob` doesn't match dotfiles with `*`, so name them explicitly (for example `.*.css`).
+
+### Patch Changes
+
+- Concatenate files in a stable order. Matches are now grouped in the order the patterns were given & sorted within each pattern, instead of following the filesystem's directory-read order, which could differ between platforms & runs and reorder CSS. A file matched by more than one pattern keeps its first position, & negative (`!`) patterns still apply to every pattern. (📝 [#191](https://github.com/allonsy-studio/glob-concat-cli/pull/191))
+- Show the intended "No files found matching the provided glob pattern(s)" message when `allowEmpty` is `false` & nothing matches, instead of a `TypeError` about an undefined `from` argument. (📝 [#189](https://github.com/allonsy-studio/glob-concat-cli/pull/189))
+- Read the matched files in parallel instead of one at a time. Output order is unchanged: files are still concatenated in match order. 400 files without a sourcemap go from ~110 ms to ~98 ms. (📝 [#194](https://github.com/allonsy-studio/glob-concat-cli/pull/194))
+- The CLI no longer builds a sourcemap when it writes to stdout, where the map was never printed. 400 files to stdout go from ~138 ms to ~111 ms. Runs with `-o` still write the `.map` file, & the library API is unchanged. (📝 [#195](https://github.com/allonsy-studio/glob-concat-cli/pull/195))
+- When a sourcemap is written next to the output file, the output now ends with a `sourceMappingURL` comment pointing at it (`/*# sourceMappingURL=out.css.map */` for CSS, `//# sourceMappingURL=out.js.map` for JS & TS), so browsers & devtools can find the map. Formats without a comment syntax, such as Markdown, are left unchanged. (📝 [#190](https://github.com/allonsy-studio/glob-concat-cli/pull/190))
+
 ## 2.0.0 (2026-11-07)
 
 ### Major Changes
