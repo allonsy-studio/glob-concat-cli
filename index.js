@@ -184,8 +184,9 @@ export default async function (
 }
 
 /**
- * Expands the patterns with fs.glob, keeping only files; like fast-glob,
- * patterns starting with "!" exclude their matches from every pattern
+ * Expands the patterns with fs.glob, keeping only files, grouped in pattern order &
+ * sorted within each pattern; patterns starting with "!" exclude their matches from
+ * every pattern
  * @param {string[]} patterns
  * @param {{ ignore: string|string[]; absolute: boolean; unique: boolean; }} options
  * @returns {Promise<string[]>}
@@ -194,12 +195,17 @@ async function findFiles(patterns, { ignore, absolute, unique }) {
 	const negated = patterns
 		.filter((p) => p.startsWith("!"))
 		.map((p) => p.slice(1));
-	const matches = await Array.fromAsync(
-		fsp.glob(
-			patterns.filter((p) => !p.startsWith("!")),
-			{ exclude: [ignore, negated].flat() },
-		),
+	const exclude = [ignore, negated].flat();
+	// fs.glob returns matches in directory-read order, which varies by platform &
+	// filesystem; glob each pattern on its own & sort for a stable order
+	const groups = await Promise.all(
+		patterns
+			.filter((p) => !p.startsWith("!"))
+			.map(async (pattern) =>
+				(await Array.fromAsync(fsp.glob(pattern, { exclude }))).sort(),
+			),
 	);
+	const matches = groups.flat();
 	const paths = unique ? [...new Set(matches)] : matches;
 	const isFile = await Promise.all(
 		paths.map((p) =>
