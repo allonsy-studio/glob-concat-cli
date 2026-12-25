@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { normalize } from "node:path";
 import { parseArgs } from "node:util";
 
-import globConcat from "./index.js";
+import globConcat, { migrate, MIGRATE_MESSAGES } from "./index.js";
 
 const HELP = `glob-concat [options] <files..>
 
@@ -36,9 +36,34 @@ Options:
       --ignore            Glob pattern(s) to exclude from the matches  [string]
       --unique            Skip files matched more than once  [boolean] [default: true]
 
+Commands:
+  glob-concat migrate [--dry-run] [--cwd <dir>]  Switch a project from glob-concat-cli to @allons-y/glob-concat
+
 Examples:
   glob-concat *.css -o index.css  This will concatenate the found *.css files to index.css
 `;
+
+if (process.argv[2] === "migrate") {
+	const { values } = parseArgs({
+		args: process.argv.slice(3),
+		options: { "dry-run": { type: "boolean" }, "cwd": { type: "string" } },
+	});
+	try {
+		const { files, dryRun } = await migrate({ cwd: values.cwd, dryRun: values["dry-run"] });
+		if (!files.length) {
+			process.stdout.write(`${MIGRATE_MESSAGES.nothing_to_do}\n`);
+		}
+		else {
+			for (const file of files) process.stdout.write(`${MIGRATE_MESSAGES.changed(file, dryRun)}\n`);
+			if (!dryRun) process.stdout.write(`${MIGRATE_MESSAGES.next_step}\n`);
+		}
+		process.exit(0);
+	}
+	catch (error) {
+		console.error(error.message);
+		process.exit(1);
+	}
+}
 
 const options = {
 	files: { type: "string", short: "f", multiple: true },

@@ -11,6 +11,8 @@
 
 # glob-concat-cli
 
+> **This package has moved** to [`@allons-y/glob-concat`](https://www.npmjs.com/package/@allons-y/glob-concat). 3.0.0 is the last release of `glob-concat-cli`. Run `npx glob-concat-cli@3 migrate` to switch, or see [MIGRATION.md](MIGRATION.md).
+
 > A command-line interface for concatenating files matched by glob patterns, with no runtime dependencies beyond a sourcemap builder.
 
 ## Key features

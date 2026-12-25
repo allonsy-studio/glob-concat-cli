@@ -5,7 +5,15 @@ import { basename, join } from "node:path";
 
 import test from "ava";
 
-import globConcat, { MESSAGES } from "./index.js";
+import globConcat, { MESSAGES, migrate, MIGRATE_MESSAGES } from "./index.js";
+
+/** Records the move warning instead of printing it; the CLI cases check the printed form. */
+const movedWarnings = [];
+const emitWarning = process.emitWarning;
+process.emitWarning = (warning, options, ...rest) =>
+	options?.code === "GLOB_CONCAT_CLI_MOVED"
+		? movedWarnings.push(warning)
+		: emitWarning.call(process, warning, options, ...rest);
 
 const ROOT = process.cwd();
 let work;
@@ -316,4 +324,139 @@ test.serial("cli still writes the sourcemap next to an output file", (t) => {
 	const disabled = cli("fixtures/*.md", "-o", "expected/plain.md", "--no-sourcemap");
 	t.is(disabled.status, 0, disabled.stderr);
 	t.false(fs.existsSync("expected/plain.md.map"));
+});
+
+test.serial("migrate swaps the dependency & rewrites imports", async (t) => {
+	const cwd = "./fixtures/migrate";
+	mkdirSync(`${cwd}/node_modules/glob-concat-cli`, { recursive: true });
+	writeFileSync(`${cwd}/node_modules/glob-concat-cli/index.js`, 'import x from "glob-concat-cli";\n');
+
+	const result = await migrate({ cwd });
+	t.deepEqual(result.files, ["package.json", "src/build.js", "src/legacy.cjs"]);
+	for (const file of result.files)
+		t.is(readFileSync(`${cwd}/${file}`, "utf-8"), readFile(`expected/migrate/${file}`), file);
+	t.is(readFileSync(`${cwd}/src/notes.js`, "utf-8"), readFile("fixtures/migrate/src/notes.js"));
+	t.is(readFileSync(`${cwd}/node_modules/glob-concat-cli/index.js`, "utf-8"), 'import x from "glob-concat-cli";\n');
+
+	t.deepEqual((await migrate({ cwd })).files, [], "a second run changes nothing");
+});
+
+test.serial("migrate dry run writes nothing", async (t) => {
+	const result = await migrate({ cwd: "./fixtures/migrate", dryRun: true });
+	t.true(result.dryRun);
+	t.deepEqual(result.files, ["package.json", "src/build.js", "src/legacy.cjs"]);
+	t.is(readFileSync("./fixtures/migrate/package.json", "utf-8"), readFile("fixtures/migrate/package.json"));
+});
+
+test.serial("migrate keeps field, order & an existing new dependency", async (t) => {
+	mkdirSync("./project");
+	writeFileSync("./project/package.json", `${JSON.stringify({
+		dependencies: { "zod": "^4.0.0", "glob-concat-cli": "^2.0.0", "@allons-y/glob-concat": "^3.1.0" },
+	}, null, "\t")}\n`);
+	await migrate({ cwd: "./project" });
+	t.is(
+		readFileSync("./project/package.json", "utf-8"),
+		`${JSON.stringify({ dependencies: { "zod": "^4.0.0", "@allons-y/glob-concat": "^3.1.0" } }, null, "\t")}\n`,
+	);
+});
+
+test.serial("migrate leaves nested packages alone", async (t) => {
+	mkdirSync("./mono/packages/a/src", { recursive: true });
+	writeFileSync("./mono/package.json", `${JSON.stringify({ private: true, workspaces: ["packages/*"] })}\n`);
+	writeFileSync("./mono/packages/a/package.json", `${JSON.stringify({ dependencies: { "glob-concat-cli": "^2.0.0" } })}\n`);
+	writeFileSync("./mono/packages/a/src/index.js", 'import x from "glob-concat-cli";\n');
+
+	t.deepEqual((await migrate({ cwd: "./mono" })).files, []);
+	t.is(readFileSync("./mono/packages/a/src/index.js", "utf-8"), 'import x from "glob-concat-cli";\n');
+
+	const nested = await migrate({ cwd: "./mono/packages/a" });
+	t.deepEqual(nested.files, ["package.json", "src/index.js"]);
+});
+
+test.serial("migrate requires a package.json", async (t) => {
+	mkdirSync("./empty");
+	const error = await t.throwsAsync(migrate({ cwd: "./empty" }));
+	t.is(error.message, MIGRATE_MESSAGES.no_package_json("./empty"));
+});
+
+test.serial("cli warns once that the package moved", (t) => {
+	const result = cli("fixtures/*.css");
+	t.is(result.status, 0, result.stderr);
+	t.is(result.stderr.split(MIGRATE_MESSAGES.moved).length - 1, 1);
+	t.regex(result.stderr, /GLOB_CONCAT_CLI_MOVED/);
+	t.is(result.stdout, readFile("./expected/concat-stdout.css"));
+});
+
+test.serial("cli migrate reports changes without the move warning", (t) => {
+	const dry = cli("migrate", "--dry-run", "--cwd", "fixtures/migrate");
+	t.is(dry.status, 0, dry.stderr);
+	t.is(dry.stdout, ["package.json", "src/build.js", "src/legacy.cjs"].map((f) => `${MIGRATE_MESSAGES.changed(f, true)}\n`).join(""));
+	t.is(dry.stderr, "");
+
+	const run = cli("migrate", "--cwd", "fixtures/migrate");
+	t.is(run.status, 0, run.stderr);
+	t.regex(run.stdout, new RegExp(MIGRATE_MESSAGES.next_step));
+	t.is(readFileSync("fixtures/migrate/package.json", "utf-8"), readFile("expected/migrate/package.json"));
+
+	const again = cli("migrate", "--cwd", "fixtures/migrate");
+	t.is(again.stdout, `${MIGRATE_MESSAGES.nothing_to_do}\n`);
+});
+
+test.serial("the api warns once per process that the package moved", async (t) => {
+	await globConcat(["./fixtures/*.css"], undefined);
+	await globConcat(["./fixtures/*.css"], undefined);
+	t.deepEqual(movedWarnings, [MIGRATE_MESSAGES.moved]);
+});
+
+test.serial("migrate keeps the rest of package.json as written", async (t) => {
+	mkdirSync("./styled");
+	const before = [
+		"{",
+		"\t\"files\": [\"index.js\", \"cli.js\"],",
+		"\t\"scripts\": { \"build\": \"npx -y glob-concat-cli@2.0.0 a.css\" },",
+		"\t\"devDependencies\": { \"ava\": \"^7.0.0\", \"glob-concat-cli\": \"^2.0.0\" }",
+		"}",
+		"",
+	].join("\r\n");
+	writeFileSync("./styled/package.json", before);
+	await migrate({ cwd: "./styled" });
+	t.is(
+		readFileSync("./styled/package.json", "utf-8"),
+		before
+			.replace("npx -y glob-concat-cli@2.0.0", "npx -y @allons-y/glob-concat")
+			.replace("\"ava\": \"^7.0.0\", \"glob-concat-cli\": \"^2.0.0\"", "\"@allons-y/glob-concat\": \"^3.0.0\", \"ava\": \"^7.0.0\""),
+	);
+});
+
+test.serial("migrate rewrites module declarations, mocks & resolves", async (t) => {
+	mkdirSync("./refs");
+	writeFileSync("./refs/package.json", "{}\n");
+	const source = [
+		"declare module \"glob-concat-cli\";",
+		"jest.mock(\"glob-concat-cli\");",
+		"vi.mock('glob-concat-cli', () => ({}));",
+		"const real = jest.requireActual(\"glob-concat-cli\");",
+		"const actual = await vi.importActual(\"glob-concat-cli\");",
+		"const path = require.resolve(\"glob-concat-cli/package.json\");",
+		"const label = \"glob-concat-cli\";",
+		"",
+	].join("\n");
+	writeFileSync("./refs/types.ts", source);
+	t.deepEqual((await migrate({ cwd: "./refs" })).files, ["types.ts"]);
+	const updated = readFileSync("./refs/types.ts", "utf-8");
+	t.is(updated.match(/@allons-y\/glob-concat/g).length, 6);
+	t.true(updated.includes("const label = \"glob-concat-cli\";"), "plain strings stay");
+});
+
+test.serial("migrate rewrites the whole file when an in-place edit can't be matched", async (t) => {
+	mkdirSync("./escaped");
+	writeFileSync(
+		"./escaped/package.json",
+		'{\n  "scripts": { "build": "npx glob-concat-cli src\\/a.css" },\n  "dependencies": { "glob-concat-cli": "^2.0.0" }\n}\n',
+	);
+	await migrate({ cwd: "./escaped" });
+	t.is(
+		readFileSync("./escaped/package.json", "utf-8"),
+		`${JSON.stringify({ scripts: { build: "npx @allons-y/glob-concat src/a.css" }, dependencies: { "@allons-y/glob-concat": "^3.0.0" } }, null, "  ")}\n`,
+	);
 });

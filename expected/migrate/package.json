@@ -1,0 +1,17 @@
+{
+  "private": true,
+  "name": "migrate-fixture",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "glob-concat src/*.css -o dist/index.css",
+    "build:once": "npx @allons-y/glob-concat src/*.css -o dist/index.css"
+  },
+  "dependencies": {
+    "concat-with-sourcemaps": "^1.1.0"
+  },
+  "devDependencies": {
+    "@allons-y/glob-concat": "^3.0.0",
+    "ava": "^7.0.0",
+    "prettier": "^3.8.3"
+  }
+}

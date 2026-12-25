@@ -12,15 +12,17 @@ argument parsing, colors & globbing use Node built-ins (`util.parseArgs`,
 
 ## Layout
 
-| Path          | Purpose                                                                   |
-| ------------- | ------------------------------------------------------------------------- |
-| `index.js`    | The whole library. Default export does the work; also exports `MESSAGES`. |
-| `cli.js`      | `util.parseArgs` wrapper, the `glob-concat` bin. Argument parsing only.   |
-| `test.js`     | The whole AVA suite.                                                      |
-| `fixtures/`   | Input files (CSS & markdown, including an intentionally empty one).       |
-| `expected/`   | Expected output, compared as exact strings.                               |
-| `.changeset/` | Pending changesets: each becomes a changelog entry at the next release.   |
-| `COPYRIGHT`   | The license header text.                                                  |
+| Path           | Purpose                                                                                                               |
+| -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `index.js`     | The whole library. Default export does the work; also exports `MESSAGES`.                                             |
+| `cli.js`       | `util.parseArgs` wrapper, the `glob-concat` bin. Argument parsing only.                                               |
+| `migrate.js`   | The move to `@allons-y/glob-concat`: the deprecation warning & the `migrate` command. Removed in the renamed package. |
+| `MIGRATION.md` | How to switch from `glob-concat-cli` to `@allons-y/glob-concat`.                                                      |
+| `test.js`      | The whole AVA suite.                                                                                                  |
+| `fixtures/`    | Input files (CSS & markdown, including an intentionally empty one).                                                   |
+| `expected/`    | Expected output, compared as exact strings.                                                                           |
+| `.changeset/`  | Pending changesets: each becomes a changelog entry at the next release.                                               |
+| `COPYRIGHT`    | The license header text.                                                                                              |
 
 Keep argument parsing in `cli.js` & behavior in `index.js`. Anything worth testing
 belongs on the `index.js` side, because that's what the suite drives.
@@ -39,7 +41,7 @@ then posts the coverage table as a sticky PR comment. Its lint job runs
 `yarn lint --fix` & fails if that changes any file, so run `yarn format` before
 pushing.
 
-c8 only measures the files listed in `.c8rc` (`index.js` & `cli.js`): add a new source
+c8 only measures the files listed in `.c8rc` (`index.js`, `cli.js` & `migrate.js`): add a new source
 file there or its coverage goes unreported.
 
 ## Testing
