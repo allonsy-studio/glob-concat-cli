@@ -1,5 +1,5 @@
 ---
-"glob-concat-cli": major
+"@allons-y/glob-concat": major
 ---
 
 Replace `yargs`, `chalk` & `fast-glob` with Node built-ins (`util.parseArgs`, `util.styleText` & `fs.promises.glob`), roughly halving start-up time: `--help` drops from ~78 ms to ~35 ms. `concat-with-sourcemaps` is now the only runtime dependency.
