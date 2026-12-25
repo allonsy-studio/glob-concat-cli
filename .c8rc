@@ -1,5 +1,5 @@
 {
 	"clean": true,
 	"reporter": ["text", "cobertura"],
-	"include": ["index.js", "cli.js"]
+	"include": ["index.js", "cli.js", "migrate.js"]
 }

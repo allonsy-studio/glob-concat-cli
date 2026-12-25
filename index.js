@@ -16,6 +16,10 @@ import { styleText } from "node:util";
 
 import Concat from "concat-with-sourcemaps";
 
+import { warnMoved } from "./migrate.js";
+
+export { migrate, MIGRATE_MESSAGES } from "./migrate.js";
+
 const MESSAGES = {
 	no_input_files: "No files provided to concatenate.",
 	base64_conversion_failed: "Failed to convert sourcemap to base64.",
@@ -48,6 +52,8 @@ export default async function (
 		unique = true,
 	} = {},
 ) {
+	warnMoved();
+
 	/** @todo throw a warning here that no files were provided */
 	if (!files || !files.length)
 		return Promise.reject(new Error(MESSAGES.no_input_files));
