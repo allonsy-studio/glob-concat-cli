@@ -126,6 +126,30 @@ test.serial("no file input provided to script", async (t) => {
 		});
 });
 
+test.serial("output file links to its sourcemap", async (t) => {
+	const output = "./expected/linked.css";
+	const result = await globConcat(["./fixtures/*.css"], output, { fs });
+	const written = readFileSync(output, "utf-8");
+	t.is(written, `${result.content}/*# sourceMappingURL=linked.css.map */\n`);
+	t.is(readFileSync(`${output}.map`, "utf-8"), result.map);
+});
+
+test.serial("output file without a sourcemap has no link", async (t) => {
+	const output = "./expected/unlinked.css";
+	const result = await globConcat(["./fixtures/*.css"], output, {
+		fs,
+		map: false,
+	});
+	t.is(readFileSync(output, "utf-8"), result.content);
+	t.false(fs.existsSync(`${output}.map`));
+});
+
+test.serial("markdown output has no sourcemap link", async (t) => {
+	const output = "./expected/concat.md";
+	const result = await globConcat(["./fixtures/*.md"], output, { fs });
+	t.is(readFileSync(output, "utf-8"), result.content);
+});
+
 test.serial("ignore & negative patterns exclude matches", async (t) => {
 	const ignored = await globConcat(["./fixtures/*.css"], undefined, {
 		ignore: "fixtures/file-1.css",
