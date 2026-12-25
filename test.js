@@ -299,3 +299,21 @@ test.serial("a file matched twice keeps its first position", async (t) => {
 		["file-2.css", "file-1.css"],
 	);
 });
+
+test.serial("cli stdout output is unchanged without a sourcemap", (t) => {
+	const result = cli("fixtures/*.css");
+	t.is(result.status, 0, result.stderr);
+	t.is(result.stdout, readFile("./expected/concat-stdout.css"));
+});
+
+test.serial("cli still writes the sourcemap next to an output file", (t) => {
+	const result = cli("fixtures/*.md", "-o", "expected/concat.md");
+	t.is(result.status, 0, result.stderr);
+	const map = JSON.parse(readFileSync("expected/concat.md.map", "utf-8"));
+	t.deepEqual(map.sources, ["fixtures/file-1.md", "fixtures/file-2.md"]);
+	t.truthy(map.mappings);
+
+	const disabled = cli("fixtures/*.md", "-o", "expected/plain.md", "--no-sourcemap");
+	t.is(disabled.status, 0, disabled.stderr);
+	t.false(fs.existsSync("expected/plain.md.map"));
+});
