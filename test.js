@@ -1,7 +1,7 @@
-import fs, { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import fs, { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import test from "ava";
 
@@ -126,6 +126,30 @@ test.serial("no file input provided to script", async (t) => {
 		});
 });
 
+test.serial("output file links to its sourcemap", async (t) => {
+	const output = "./expected/linked.css";
+	const result = await globConcat(["./fixtures/*.css"], output, { fs });
+	const written = readFileSync(output, "utf-8");
+	t.is(written, `${result.content}/*# sourceMappingURL=linked.css.map */\n`);
+	t.is(readFileSync(`${output}.map`, "utf-8"), result.map);
+});
+
+test.serial("output file without a sourcemap has no link", async (t) => {
+	const output = "./expected/unlinked.css";
+	const result = await globConcat(["./fixtures/*.css"], output, {
+		fs,
+		map: false,
+	});
+	t.is(readFileSync(output, "utf-8"), result.content);
+	t.false(fs.existsSync(`${output}.map`));
+});
+
+test.serial("markdown output has no sourcemap link", async (t) => {
+	const output = "./expected/concat.md";
+	const result = await globConcat(["./fixtures/*.md"], output, { fs });
+	t.is(readFileSync(output, "utf-8"), result.content);
+});
+
 test.serial("ignore & negative patterns exclude matches", async (t) => {
 	const ignored = await globConcat(["./fixtures/*.css"], undefined, {
 		ignore: "fixtures/file-1.css",
@@ -199,6 +223,53 @@ test.serial("cli writes to stdout & warns on retired options", (t) => {
 	t.is(result.stdout, readFile("./expected/concat-stdout.css"));
 	t.regex(result.stderr, /unsupported option --dot/);
 	t.regex(result.stderr, /unsupported option --deep/);
+});
+
+test.serial("matches follow pattern order, sorted within each pattern", async (t) => {
+	const result = await globConcat(
+		["./fixtures/file-2.*", "./fixtures/file-1.*"],
+		undefined,
+		{ fs },
+	);
+	t.deepEqual(
+		result.inputFiles.map((f) => basename(f)),
+		["file-2.css", "file-2.md", "file-1.css", "file-1.md"],
+	);
+});
+
+test.serial("matches within a pattern are sorted", async (t) => {
+	mkdirSync("./sorted");
+	for (const name of ["zeta", "alpha", "mu", "beta"])
+		writeFileSync(`./sorted/${name}.css`, `.${name} {}`);
+	const result = await globConcat(["./sorted/*.css"], undefined, { fs });
+	t.deepEqual(
+		result.inputFiles.map((f) => basename(f)),
+		["alpha.css", "beta.css", "mu.css", "zeta.css"],
+	);
+});
+
+test.serial("negative patterns apply to every pattern", async (t) => {
+	const result = await globConcat(
+		["./fixtures/*.css", "./fixtures/*.md", "!./fixtures/file-1.*"],
+		undefined,
+		{ fs },
+	);
+	t.deepEqual(
+		result.inputFiles.map((f) => basename(f)),
+		["file-2.css", "file-2.md"],
+	);
+});
+
+test.serial("a file matched twice keeps its first position", async (t) => {
+	const result = await globConcat(
+		["./fixtures/file-2.css", "./fixtures/*.css"],
+		undefined,
+		{ fs },
+	);
+	t.deepEqual(
+		result.inputFiles.map((f) => basename(f)),
+		["file-2.css", "file-1.css"],
+	);
 });
 
 test.serial("cli stdout output is unchanged without a sourcemap", (t) => {
