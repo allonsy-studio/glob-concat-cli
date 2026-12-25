@@ -140,7 +140,8 @@ if (!files.length)
 const output = values.output === undefined ? undefined : normalize(values.output);
 
 globConcat(files, output, {
-	map: values.sourcemap,
+	// Without an output file the map is never printed, so skip building it
+	map: values.sourcemap && Boolean(output),
 	allowEmpty: values.allowEmpty,
 	cwd: values.cwd ?? process.cwd(),
 	absolute: values.absolute,

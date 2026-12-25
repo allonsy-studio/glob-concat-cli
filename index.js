@@ -129,26 +129,29 @@ export default async function (
 		}
 	}
 
-	for (const file of inputFiles) {
-		// Read the file contents and add it to the concat object in the order it was provided
-		/** @todo support parallel processing when order is flagged unimportant? */
-		await fsp
-			.readFile(file, "utf-8")
-			.then((content) => {
-				if (!isEmpty(content)) {
-					results.inputFiles.push(file);
-					/** @todo incorporate existing sourcemaps when provided */
-					concat.add(
-						file,
-						`${header(relative(cwd, file)) ?? ""}\n${content.trim()}`,
-					);
-				}
-				else if (!allowEmpty) {
-					/** throw an error if no file is found and we're not supporting empty results */
-					return Promise.reject(new Error(MESSAGES.empty_file(file, cwd)));
-				}
-			})
-			.catch((e) => !allowEmpty && Promise.reject(e));
+	// Read in parallel, then add in match order so the output doesn't depend on read timing
+	const contents = await Promise.all(
+		inputFiles.map((file) =>
+			fsp.readFile(file, "utf-8").catch((error) => error),
+		),
+	);
+
+	for (const [i, file] of inputFiles.entries()) {
+		const content = contents[i];
+		if (content instanceof Error) {
+			if (!allowEmpty) throw content;
+		}
+		else if (!isEmpty(content)) {
+			results.inputFiles.push(file);
+			/** @todo incorporate existing sourcemaps when provided */
+			concat.add(
+				file,
+				`${header(relative(cwd, file)) ?? ""}\n${content.trim()}`,
+			);
+		}
+		else if (!allowEmpty) {
+			throw new Error(MESSAGES.empty_file(file, cwd));
+		}
 	}
 
 	let content = `${concat.content?.toString()?.trim()}\n`;

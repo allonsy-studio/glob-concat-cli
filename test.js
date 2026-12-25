@@ -1,4 +1,4 @@
-import fs, { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -225,6 +225,34 @@ test.serial("cli writes to stdout & warns on retired options", (t) => {
 	t.regex(result.stderr, /unsupported option --deep/);
 });
 
+test.serial("parallel reads keep match order", async (t) => {
+	mkdirSync("./many");
+	const names = Array.from({ length: 60 }, (_, i) => `f${String(i).padStart(2, "0")}.css`);
+	// Largest first, so later files would finish reading first if order followed timing
+	for (const [i, name] of names.entries())
+		writeFileSync(`./many/${name}`, `.r${i} { margin: 0; }\n`.repeat((60 - i) * 200));
+
+	const result = await globConcat(["./many/*.css"], undefined);
+	const headers = [...result.content.matchAll(/\/\* Source: many\/(.+?) \*\//g)].map((m) => m[1]);
+	t.deepEqual(headers, result.inputFiles.map((f) => basename(f)));
+	t.is(headers.length, names.length);
+});
+
+test.serial("unreadable file fails only when allowEmpty is false", async (t) => {
+	writeFileSync("./fixtures/locked.css", ".locked {}");
+	chmodSync("./fixtures/locked.css", 0o000);
+	t.teardown(() => chmodSync("./fixtures/locked.css", 0o644));
+
+	const lenient = await globConcat(["./fixtures/*.css"], undefined);
+	t.false(lenient.inputFiles.some((f) => f.endsWith("locked.css")));
+	t.is(lenient.inputFiles.length, 2);
+
+	const error = await t.throwsAsync(
+		globConcat(["./fixtures/*.css"], undefined, { allowEmpty: false }),
+	);
+	t.is(error.code, "EACCES");
+});
+
 test.serial("matches follow pattern order, sorted within each pattern", async (t) => {
 	const result = await globConcat(
 		["./fixtures/file-2.*", "./fixtures/file-1.*"],
@@ -270,6 +298,24 @@ test.serial("a file matched twice keeps its first position", async (t) => {
 		result.inputFiles.map((f) => basename(f)),
 		["file-2.css", "file-1.css"],
 	);
+});
+
+test.serial("cli stdout output is unchanged without a sourcemap", (t) => {
+	const result = cli("fixtures/*.css");
+	t.is(result.status, 0, result.stderr);
+	t.is(result.stdout, readFile("./expected/concat-stdout.css"));
+});
+
+test.serial("cli still writes the sourcemap next to an output file", (t) => {
+	const result = cli("fixtures/*.md", "-o", "expected/concat.md");
+	t.is(result.status, 0, result.stderr);
+	const map = JSON.parse(readFileSync("expected/concat.md.map", "utf-8"));
+	t.deepEqual(map.sources, ["fixtures/file-1.md", "fixtures/file-2.md"]);
+	t.truthy(map.mappings);
+
+	const disabled = cli("fixtures/*.md", "-o", "expected/plain.md", "--no-sourcemap");
+	t.is(disabled.status, 0, disabled.stderr);
+	t.false(fs.existsSync("expected/plain.md.map"));
 });
 
 test.serial("bundled bin matches the source cli", (t) => {
