@@ -1,4 +1,4 @@
-# glob-concat-cli
+# @allons-y/glob-concat
 
 A command-line tool that concatenates files matched by [`fs.glob`] patterns, writing to
 a file or to stdout, & emitting a sourcemap by default. Empty files are skipped
